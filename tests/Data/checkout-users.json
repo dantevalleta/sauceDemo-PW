@@ -1,0 +1,27 @@
+[
+  {
+    "FirstName": "Alex",
+    "LastName": "Rivera",
+    "ZipCode": "10001"
+  },
+  {
+    "FirstName": "Jordan",
+    "LastName": "Taylor",
+    "ZipCode": "94105"
+  },
+  {
+    "FirstName": "Morgan",
+    "LastName": "Chen",
+    "ZipCode": "60601"
+  },
+  {
+    "FirstName": "Casey",
+    "LastName": "Patel",
+    "ZipCode": "73301"
+  },
+  {
+    "FirstName": "Avery",
+    "LastName": "Brooks",
+    "ZipCode": "02108"
+  }
+]

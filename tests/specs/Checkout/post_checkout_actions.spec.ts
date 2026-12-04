@@ -1,0 +1,192 @@
+import { readFile } from 'node:fs/promises';
+import { PDFParse } from 'pdf-parse';
+import { expect, test } from '../../fixtures/instantiator';
+import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import checkoutUsers from '../../Data/checkout-users.json';
+import userData from '../../Data/users.json';
+
+type OrderProduct = {
+  name: string;
+  priceCents: number;
+};
+
+const formatCurrency = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function readPdfAmountCents(text: string, label: string): number {
+  const amount = text.match(
+    new RegExp(`${escapeRegExp(label)}\\s+\\$([\\d,]+\\.\\d{2})`),
+  );
+
+  if (!amount) {
+    throw new Error(`The PDF is missing the ${label} amount.`);
+  }
+
+  return Math.round(Number(amount[1].replace(/,/g, '')) * 100);
+}
+
+// Validates the order receipt generated after checkout is complete.
+test('validates the generated order PDF after checkout', async ({
+  loginPage,
+  productSelectPage,
+  checkoutPage,
+}) => {
+  if (checkoutUsers.length !== 5) {
+    throw new Error(`Expected five checkout profiles, found ${checkoutUsers.length}.`);
+  }
+
+  const username = userData.usernames.find((user) => user === 'standard_user');
+  if (!username) {
+    throw new Error('standard_user is missing from the test data.');
+  }
+
+  const personalInfo = checkoutUsers[Math.floor(Math.random() * checkoutUsers.length)];
+
+  // Open the login page before submitting credentials.
+  await reportStep('Open the SauceDemo login page', () => loginPage.goto());
+  const reportBackendStatuses = watchBackendStatuses(loginPage.page);
+
+  try {
+    // Authenticate with the standard user account.
+    await reportStep('Log in with valid standard user credentials', () =>
+      loginPage.login(username, userData.passwords.valid));
+    // Confirm the inventory is ready for product selection.
+    await reportStep('Verify the product catalog is loaded', () =>
+      expect(productSelectPage.productsHeading).toBeVisible());
+
+    const catalogNames = await productSelectPage.getProductNames();
+    const catalogPrices = await productSelectPage.getProductPrices();
+    if (catalogNames.length < 2 || catalogNames.length !== catalogPrices.length) {
+      throw new Error('At least two products with matching prices are required for checkout.');
+    }
+
+    const firstProductName = await reportStep('Choose a random catalog product', () =>
+      productSelectPage.getRandomProductName());
+    const firstProductIndex = catalogNames.indexOf(firstProductName);
+    const firstProduct: OrderProduct = {
+      name: firstProductName,
+      priceCents: Math.round(catalogPrices[firstProductIndex] * 100),
+    };
+
+    // Add the first random product directly from the catalog.
+    await reportStep(`Add ${firstProduct.name} from the catalog`, () =>
+      productSelectPage.addProductToCartFromInventory(firstProduct.name));
+    // Confirm the badge count reflects the first product.
+    await reportStep('Verify the cart badge shows one item', () =>
+      expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 1 items'));
+
+    const secondProductName = await reportStep('Choose a different random product', () =>
+      productSelectPage.getRandomProductName([firstProduct.name]));
+    const secondProductIndex = catalogNames.indexOf(secondProductName);
+    const secondProduct: OrderProduct = {
+      name: secondProductName,
+      priceCents: Math.round(catalogPrices[secondProductIndex] * 100),
+    };
+
+    // Open the second random product's detail page.
+    await reportStep(`Open the PDP for ${secondProduct.name}`, () =>
+      productSelectPage.openProductDetails(secondProduct.name));
+    // Add the second product from its detail page.
+    await reportStep(`Add ${secondProduct.name} from its PDP`, () =>
+      productSelectPage.addProductToCartFromDetails());
+    // Confirm the badge count reflects both products.
+    await reportStep('Verify the cart badge shows two items', () =>
+      expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 2 items'));
+
+    const orderProducts = [firstProduct, secondProduct];
+
+    // Open the cart and verify both selected products.
+    await reportStep('Open the cart and verify its products', async () => {
+      await productSelectPage.openCart();
+      for (const product of orderProducts) {
+        await expect(productSelectPage.getCartProduct(product.name)).toBeVisible();
+      }
+    });
+    // Start checkout from the cart.
+    await reportStep('Start checkout', () => checkoutPage.startCheckout());
+    // Fill the randomly selected checkout profile.
+    await reportStep('Enter checkout personal information', () =>
+      checkoutPage.fillInformation({
+        firstName: personalInfo.FirstName,
+        lastName: personalInfo.LastName,
+        postalCode: personalInfo.ZipCode,
+      }));
+    // Continue to the order overview.
+    await reportStep('Continue to the order overview', async () => {
+      await checkoutPage.continueToOverview();
+      await expect(checkoutPage.itemSubtotalLabel).toBeVisible();
+    });
+    // Finish the order and wait for its confirmation page.
+    await reportStep('Finish the order', async () => {
+      await checkoutPage.finishOrder();
+      await expect(checkoutPage.completeHeader).toBeVisible();
+      await expect(checkoutPage.generatePdfButton).toBeVisible();
+    });
+
+    // Generate and save the PDF receipt from the order confirmation.
+    const receipt = await reportStep('Generate and read the PDF order receipt', async () => {
+      const downloadPromise = checkoutPage.page.waitForEvent('download');
+      await checkoutPage.generatePdfButton.click();
+      const download = await downloadPromise;
+      const filename = download.suggestedFilename();
+
+      if (!/^swag-labs-order-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.pdf$/i.test(filename)) {
+        throw new Error(`Unexpected order PDF filename: ${filename}`);
+      }
+
+      const pdfPath = test.info().outputPath(filename);
+      await download.saveAs(pdfPath);
+      const pdfBuffer = await readFile(pdfPath);
+      if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        throw new Error('The downloaded order receipt is not a valid PDF file.');
+      }
+
+      const parser = new PDFParse({ data: pdfBuffer });
+      try {
+        const parsedPdf = await parser.getText();
+        return { pdfPath, text: parsedPdf.text.replace(/\s+/g, ' ').trim() };
+      } finally {
+        await parser.destroy();
+      }
+    });
+
+    await test.info().attach('order-receipt.pdf', {
+      path: receipt.pdfPath,
+      contentType: 'application/pdf',
+    });
+
+    // Verify receipt items, paired prices, totals, order date, and shipping details.
+    await reportStep('Validate the PDF order data', async () => {
+      for (const product of orderProducts) {
+        const itemPattern = new RegExp(
+          `${escapeRegExp(product.name)}\\s+${escapeRegExp(formatCurrency(product.priceCents))}`,
+        );
+        expect(receipt.text).toMatch(itemPattern);
+      }
+
+      const expectedProductSum = orderProducts.reduce((sum, product) => sum + product.priceCents, 0);
+      const pdfSubtotal = readPdfAmountCents(receipt.text, 'Item total');
+      const pdfTax = readPdfAmountCents(receipt.text, 'Tax');
+      const pdfOrderTotal = readPdfAmountCents(receipt.text, 'Total');
+      expect(pdfSubtotal).toBe(expectedProductSum);
+      expect(pdfOrderTotal).toBe(pdfSubtotal + pdfTax);
+
+      const orderDate = receipt.text.match(
+        /Order Date\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}\s+[AP]M)/,
+      );
+      expect(orderDate).not.toBeNull();
+      const parsedOrderDate = orderDate?.[1].replace(/\s+at\s+/, ' ');
+      if (!parsedOrderDate || Number.isNaN(Date.parse(parsedOrderDate))) {
+        throw new Error('The PDF order date is missing or invalid.');
+      }
+
+      expect(receipt.text).toContain(`${personalInfo.FirstName} ${personalInfo.LastName}`);
+      expect(receipt.text).toContain(personalInfo.ZipCode);
+      expect(receipt.text).toContain(
+        'It has been dispatched, and will arrive just as fast as the pony can get there.',
+      );
+    });
+  } finally {
+    reportBackendStatuses();
+  }
+});

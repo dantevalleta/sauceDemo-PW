@@ -1,0 +1,8 @@
+{
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "pdf-parse": "^2.4.5",
+    "typescript": "^7.0.2"
+  }
+}

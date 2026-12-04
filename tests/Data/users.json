@@ -1,0 +1,14 @@
+{
+  "usernames": [
+    "standard_user",
+    "locked_out_user",
+    "problem_user",
+    "performance_glitch_user",
+    "error_user",
+    "visual_user"
+  ],
+  "passwords": {
+    "valid": "secret_sauce",
+    "invalid": "wrong_password123"
+  }
+}
