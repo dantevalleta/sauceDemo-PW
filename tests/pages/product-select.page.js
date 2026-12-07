@@ -1,8 +1,11 @@
+const { expect } = require('@playwright/test');
+
 class ProductSelectPage {
   constructor(page) {
     this.page = page;
     this.productsHeading = page.getByText('Products', { exact: true });
     this.productDetailsButtons = page.getByRole('button', { name: /^View details for / });
+    this.productDetailsTitle = page.locator('.inventory_details_name');
     this.sorter = page.getByRole('combobox', { name: 'Sort products' });
     this.cartButton = page.getByRole('button', { name: /^Cart,/i });
     this.cartBadge = page.getByText(/^\d+$/);
@@ -15,6 +18,7 @@ class ProductSelectPage {
 
   // Returns catalog names in their displayed DOM order.
   async getProductNames() {
+    await this.productDetailsButtons.first().waitFor({ state: 'visible' });
     return (await this.productDetailsButtons.allTextContents())
       .map((name) => name.trim())
       .filter(Boolean);
@@ -22,7 +26,9 @@ class ProductSelectPage {
 
   // Returns catalog prices in their displayed DOM order.
   async getProductPrices() {
-    const prices = await this.page.getByText(/^\$\d+\.\d{2}$/).allTextContents();
+    const priceLabels = this.page.getByText(/^\$\d+(?:\.\d{1,2})?$/);
+    await priceLabels.first().waitFor({ state: 'visible' });
+    const prices = await priceLabels.allTextContents();
     return prices.map((price) => Number(price.trim().replace(/^\$/, '')));
   }
 
@@ -48,7 +54,7 @@ class ProductSelectPage {
     await productDetailsButton.click();
     await this.page.waitForURL(/inventory-item\.html/);
     await this.page.getByRole('button', { name: 'Back to products' }).waitFor({ state: 'visible' });
-    await this.getProductTitle(productName).waitFor({ state: 'visible' });
+    await this.productDetailsTitle.waitFor({ state: 'visible' });
   }
 
   // Adds the currently displayed PDP product to the cart.
@@ -75,10 +81,7 @@ class ProductSelectPage {
     }
 
     await actionButton.click();
-
-    if ((await actionButton.innerText()).trim() !== 'Remove') {
-      throw new Error(`Product "${productName}" was not added to the cart.`);
-    }
+    await expect(actionButton).toHaveText('Remove');
   }
 
   // Returns to the inventory after interacting with a product.

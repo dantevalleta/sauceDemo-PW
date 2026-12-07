@@ -17,9 +17,11 @@ Automated UI testing for SauceDemo using Playwright and the Page Object Model.
 
 - Keep each spec focused on one user-visible scenario and runnable independently.
 - Use PageObjects for page actions and reusable locators; keep assertions in specs.
+- Catalog, checkout, and logout specs randomly select from the shared user list,
+  excluding `locked_out_user`.
 - Prefer semantic locators such as `getByRole`, `getByLabel`, and `getByText`.
 - Use `reportStep` around meaningful actions and assertions for named, logged steps.
-- Add short, one-line comments to describe each spec and its test steps.
+- Keep comments for non-obvious behavior; `reportStep` labels describe routine actions.
 - Use randomized products and checkout profiles while logging the selected values.
 - Exclude products already selected when a scenario needs distinct catalog items.
 - Verify cart changes through product presence, accessible badge names, and removal.

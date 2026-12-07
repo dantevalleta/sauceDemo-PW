@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { PDFParse } from 'pdf-parse';
 import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import checkoutUsers from '../../Data/checkout-users.json';
 import userData from '../../Data/users.json';
 
@@ -25,7 +26,6 @@ function readPdfAmountCents(text: string, label: string): number {
   return Math.round(Number(amount[1].replace(/,/g, '')) * 100);
 }
 
-// Validates the order receipt generated after checkout is complete.
 test('validates the generated order PDF after checkout', async ({
   loginPage,
   productSelectPage,
@@ -35,22 +35,16 @@ test('validates the generated order PDF after checkout', async ({
     throw new Error(`Expected five checkout profiles, found ${checkoutUsers.length}.`);
   }
 
-  const username = userData.usernames.find((user) => user === 'standard_user');
-  if (!username) {
-    throw new Error('standard_user is missing from the test data.');
-  }
+  const username = selectRandomUnlockedUser(userData.usernames);
 
   const personalInfo = checkoutUsers[Math.floor(Math.random() * checkoutUsers.length)];
 
-  // Open the login page before submitting credentials.
   await reportStep('Open the SauceDemo login page', () => loginPage.goto());
   const reportBackendStatuses = watchBackendStatuses(loginPage.page);
 
   try {
-    // Authenticate with the standard user account.
-    await reportStep('Log in with valid standard user credentials', () =>
+    await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
-    // Confirm the inventory is ready for product selection.
     await reportStep('Verify the product catalog is loaded', () =>
       expect(productSelectPage.productsHeading).toBeVisible());
 
@@ -68,10 +62,8 @@ test('validates the generated order PDF after checkout', async ({
       priceCents: Math.round(catalogPrices[firstProductIndex] * 100),
     };
 
-    // Add the first random product directly from the catalog.
     await reportStep(`Add ${firstProduct.name} from the catalog`, () =>
       productSelectPage.addProductToCartFromInventory(firstProduct.name));
-    // Confirm the badge count reflects the first product.
     await reportStep('Verify the cart badge shows one item', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 1 items'));
 
@@ -83,47 +75,38 @@ test('validates the generated order PDF after checkout', async ({
       priceCents: Math.round(catalogPrices[secondProductIndex] * 100),
     };
 
-    // Open the second random product's detail page.
     await reportStep(`Open the PDP for ${secondProduct.name}`, () =>
       productSelectPage.openProductDetails(secondProduct.name));
-    // Add the second product from its detail page.
     await reportStep(`Add ${secondProduct.name} from its PDP`, () =>
       productSelectPage.addProductToCartFromDetails());
-    // Confirm the badge count reflects both products.
     await reportStep('Verify the cart badge shows two items', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 2 items'));
 
     const orderProducts = [firstProduct, secondProduct];
 
-    // Open the cart and verify both selected products.
     await reportStep('Open the cart and verify its products', async () => {
       await productSelectPage.openCart();
       for (const product of orderProducts) {
         await expect(productSelectPage.getCartProduct(product.name)).toBeVisible();
       }
     });
-    // Start checkout from the cart.
     await reportStep('Start checkout', () => checkoutPage.startCheckout());
-    // Fill the randomly selected checkout profile.
     await reportStep('Enter checkout personal information', () =>
       checkoutPage.fillInformation({
         firstName: personalInfo.FirstName,
         lastName: personalInfo.LastName,
         postalCode: personalInfo.ZipCode,
       }));
-    // Continue to the order overview.
     await reportStep('Continue to the order overview', async () => {
       await checkoutPage.continueToOverview();
       await expect(checkoutPage.itemSubtotalLabel).toBeVisible();
     });
-    // Finish the order and wait for its confirmation page.
     await reportStep('Finish the order', async () => {
       await checkoutPage.finishOrder();
       await expect(checkoutPage.completeHeader).toBeVisible();
       await expect(checkoutPage.generatePdfButton).toBeVisible();
     });
 
-    // Generate and save the PDF receipt from the order confirmation.
     const receipt = await reportStep('Generate and read the PDF order receipt', async () => {
       const downloadPromise = checkoutPage.page.waitForEvent('download');
       await checkoutPage.generatePdfButton.click();

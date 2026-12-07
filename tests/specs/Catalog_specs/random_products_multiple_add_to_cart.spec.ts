@@ -1,33 +1,25 @@
 import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
-// Adds every visible catalog product once in random order and verifies the cart.
 test('adds every visible product to the cart', async ({
   loginPage,
   productSelectPage,
 }) => {
   test.setTimeout(120_000);
 
-  const username = userData.usernames.find((user) => user === 'standard_user');
+  const username = selectRandomUnlockedUser(userData.usernames);
 
-  if (!username) {
-    throw new Error('standard_user is missing from the test data.');
-  }
-
-  // Open the login page before submitting credentials.
   await reportStep('Open the SauceDemo login page', () => loginPage.goto());
   const reportBackendStatuses = watchBackendStatuses(loginPage.page);
 
   try {
-    // Authenticate with the standard user account.
-    await reportStep('Log in with valid standard user credentials', () =>
+    await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
-    // Confirm the inventory is ready for product selection.
     await reportStep('Verify the product catalog is loaded', () =>
       expect(productSelectPage.productsHeading).toBeVisible());
 
-    // Determine how many visible products must be added.
     const availableProducts = await productSelectPage.getProductNames();
     const totalProducts = availableProducts.length;
     if (totalProducts === 0) {
@@ -36,12 +28,10 @@ test('adds every visible product to the cart', async ({
 
     const selectedProducts: string[] = [];
 
-    // Select each visible product once in random order and add it to the cart.
     for (let index = 0; index < totalProducts; index += 1) {
       const productName = await productSelectPage.getRandomProductName(selectedProducts);
 
       try {
-        // Add the product from inventory and log any failure.
         await reportStep(
           `Add random product ${index + 1} of ${totalProducts}: ${productName}`,
           () => productSelectPage.addProductToCartFromInventory(productName),
@@ -56,14 +46,11 @@ test('adds every visible product to the cart', async ({
         throw error;
       }
 
-      // Confirm the badge count matches the number of products added so far.
       await reportStep(`Verify the cart badge count is ${index + 1}`, () =>
         expect(productSelectPage.cartButton).toHaveAccessibleName(`Cart, ${index + 1} items`));
     }
 
-    // Open the cart after all requested products have been added.
     await reportStep('Open the cart', () => productSelectPage.openCart());
-    // Confirm every selected product appears before removing cart items.
     await reportStep('Verify all selected products are in the cart', async () => {
       for (const productName of selectedProducts) {
         await expect(productSelectPage.getCartProduct(productName)).toBeVisible();
@@ -71,7 +58,6 @@ test('adds every visible product to the cart', async ({
     });
 
     const remainingProducts = new Set(selectedProducts);
-    // Remove each cart item and identify which selected product disappeared.
     while (remainingProducts.size > 0) {
       const removeButtons = productSelectPage.getCartRemoveButtons();
       const previousButtonCount = await removeButtons.count();
@@ -104,7 +90,6 @@ test('adds every visible product to the cart', async ({
       console.info(`[CART] Removed ${removedProduct}.`);
     }
 
-    // Confirm no products, Remove buttons, or numeric badge remain.
     await reportStep('Verify the cart is empty and its badge is hidden', async () => {
       await expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, empty');
       await expect(productSelectPage.cartBadge).toHaveCount(0);
