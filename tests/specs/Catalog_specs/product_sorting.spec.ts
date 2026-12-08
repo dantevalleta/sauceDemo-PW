@@ -12,26 +12,28 @@ async function verifySortOrder<T>(
   username: string,
   label: string,
   expected: T[],
+  original: T[],
   readOrder: () => Promise<T[]>,
 ): Promise<void> {
   try {
     await expect.poll(readOrder).toEqual(expected);
   } catch (error) {
-    if (username !== 'problem_user') {
+    if (username !== 'problem_user' && username !== 'error_user') {
       throw error;
     }
 
     // problem_user may ignore sort selections; annotate this known account behavior.
     const actual = await readOrder();
-    if (sameOrder(actual, expected)) {
+    if (sameOrder(actual, original)) {
+      const message =
+        `${username} did not apply "${label}". Expected ${JSON.stringify(expected)}, ` +
+        `received the original order ${JSON.stringify(actual)}.`;
+      console.error(`[KNOWN USER ERROR] ${message}`);
+      test.info().annotations.push({ type: 'known-user-error', description: message });
       return;
     }
 
-    const message =
-      `problem_user did not apply "${label}". Expected ${JSON.stringify(expected)}, ` +
-      `received ${JSON.stringify(actual)}.`;
-    console.error(`[KNOWN USER ERROR] ${message}`);
-    test.info().annotations.push({ type: 'known-user-error', description: message });
+    throw error;
   }
 }
 
@@ -47,7 +49,7 @@ test('sorts catalog products by name and price', async ({ loginPage, productSele
     await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
     await reportStep('Verify the product catalog is loaded', () =>
-      expect(productSelectPage.productsHeading).toBeVisible());
+      productSelectPage.waitForLoaded());
 
     const catalog = await reportStep('Read the loaded product names and prices', async () => {
       const names = await productSelectPage.getProductNames();
@@ -64,6 +66,7 @@ test('sorts catalog products by name and price', async ({ loginPage, productSele
         username,
         'Name (A to Z)',
         expected,
+        catalog.names,
         () => productSelectPage.getProductNames(),
       );
     });
@@ -75,6 +78,7 @@ test('sorts catalog products by name and price', async ({ loginPage, productSele
         username,
         'Name (Z to A)',
         expected,
+        catalog.names,
         () => productSelectPage.getProductNames(),
       );
     });
@@ -86,6 +90,7 @@ test('sorts catalog products by name and price', async ({ loginPage, productSele
         username,
         'Price (low to high)',
         expected,
+        catalog.prices,
         () => productSelectPage.getProductPrices(),
       );
     });
@@ -97,6 +102,7 @@ test('sorts catalog products by name and price', async ({ loginPage, productSele
         username,
         'Price (high to low)',
         expected,
+        catalog.prices,
         () => productSelectPage.getProductPrices(),
       );
     });

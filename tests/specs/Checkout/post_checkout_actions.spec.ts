@@ -2,6 +2,16 @@ import { readFile } from 'node:fs/promises';
 import { PDFParse } from 'pdf-parse';
 import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import {
+  attemptOrderCompletion,
+  knownUserActionTimeout,
+  requireCheckoutFieldValue,
+  requireDisplayedPdpProduct,
+  requireDistinctPdpProduct,
+  requireOrderCompleted,
+  requireProductAdded,
+  resolveDisplayedPdpProduct,
+} from '../../fixtures/known-user-behavior';
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import checkoutUsers from '../../Data/checkout-users.json';
 import userData from '../../Data/users.json';
@@ -43,10 +53,12 @@ test('validates the generated order PDF after checkout', async ({
   const reportBackendStatuses = watchBackendStatuses(loginPage.page);
 
   try {
-    await reportStep(`Log in as ${username}`, () =>
-      loginPage.login(username, userData.passwords.valid));
+    await reportStep(`Log in as ${username}`, async () => {
+      await loginPage.login(username, userData.passwords.valid);
+      await loginPage.page.waitForURL(/inventory\.html/, { timeout: 15000 });
+    });
     await reportStep('Verify the product catalog is loaded', () =>
-      expect(productSelectPage.productsHeading).toBeVisible());
+      productSelectPage.waitForLoaded(15000));
 
     const catalogNames = await productSelectPage.getProductNames();
     const catalogPrices = await productSelectPage.getProductPrices();
@@ -62,23 +74,43 @@ test('validates the generated order PDF after checkout', async ({
       priceCents: Math.round(catalogPrices[firstProductIndex] * 100),
     };
 
-    await reportStep(`Add ${firstProduct.name} from the catalog`, () =>
-      productSelectPage.addProductToCartFromInventory(firstProduct.name));
+    const firstProductAdded = await reportStep(`Attempt to add ${firstProduct.name} from the catalog`, () =>
+      productSelectPage.addProductToCartFromInventory(
+        firstProduct.name,
+        knownUserActionTimeout(username),
+      ));
+    requireProductAdded(username, firstProduct.name, 'catalog', firstProductAdded);
     await reportStep('Verify the cart badge shows one item', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 1 items'));
 
-    const secondProductName = await reportStep('Choose a different random product', () =>
+    const selectedSecondProductName = await reportStep('Choose a different random product', () =>
       productSelectPage.getRandomProductName([firstProduct.name]));
+
+    await reportStep(`Open the PDP for ${selectedSecondProductName}`, () =>
+      productSelectPage.openProductDetails(selectedSecondProductName));
+    const secondProductName = await reportStep('Verify the selected product details are displayed', () =>
+      resolveDisplayedPdpProduct(
+        username,
+        selectedSecondProductName,
+        catalogNames,
+        productSelectPage,
+      ));
+    requireDisplayedPdpProduct(username, selectedSecondProductName, secondProductName);
+    requireDistinctPdpProduct(
+      username,
+      selectedSecondProductName,
+      secondProductName,
+      [firstProduct.name],
+    );
     const secondProductIndex = catalogNames.indexOf(secondProductName);
     const secondProduct: OrderProduct = {
       name: secondProductName,
       priceCents: Math.round(catalogPrices[secondProductIndex] * 100),
     };
 
-    await reportStep(`Open the PDP for ${secondProduct.name}`, () =>
-      productSelectPage.openProductDetails(secondProduct.name));
-    await reportStep(`Add ${secondProduct.name} from its PDP`, () =>
-      productSelectPage.addProductToCartFromDetails());
+    const secondProductAdded = await reportStep(`Attempt to add ${secondProduct.name} from its PDP`, () =>
+      productSelectPage.addProductToCartFromDetails(knownUserActionTimeout(username)));
+    requireProductAdded(username, secondProduct.name, 'PDP', secondProductAdded);
     await reportStep('Verify the cart badge shows two items', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 2 items'));
 
@@ -97,12 +129,32 @@ test('validates the generated order PDF after checkout', async ({
         lastName: personalInfo.LastName,
         postalCode: personalInfo.ZipCode,
       }));
+    requireCheckoutFieldValue(
+      username,
+      'First Name',
+      personalInfo.FirstName,
+      await checkoutPage.firstNameInput.inputValue(),
+    );
+    requireCheckoutFieldValue(
+      username,
+      'Last Name',
+      personalInfo.LastName,
+      await checkoutPage.lastNameInput.inputValue(),
+    );
+    requireCheckoutFieldValue(
+      username,
+      'Zip/Postal Code',
+      personalInfo.ZipCode,
+      await checkoutPage.postalCodeInput.inputValue(),
+    );
     await reportStep('Continue to the order overview', async () => {
       await checkoutPage.continueToOverview();
       await expect(checkoutPage.itemSubtotalLabel).toBeVisible();
     });
-    await reportStep('Finish the order', async () => {
-      await checkoutPage.finishOrder();
+    const completed = await reportStep('Attempt to finish the order', () =>
+      attemptOrderCompletion(username, checkoutPage));
+    requireOrderCompleted(username, completed);
+    await reportStep('Verify the order completion confirmation', async () => {
       await expect(checkoutPage.completeHeader).toBeVisible();
       await expect(checkoutPage.generatePdfButton).toBeVisible();
     });

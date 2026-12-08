@@ -1,5 +1,16 @@
 import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import {
+  attemptOrderCompletion,
+  knownUserActionTimeout,
+  reportKnownUserIssue,
+  requireCheckoutFieldValue,
+  requireDisplayedPdpProduct,
+  requireDistinctPdpProduct,
+  requireOrderCompleted,
+  requireProductAdded,
+  resolveDisplayedPdpProduct,
+} from '../../fixtures/known-user-behavior';
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import checkoutUsers from '../../Data/checkout-users.json';
 import userData from '../../Data/users.json';
@@ -31,7 +42,7 @@ test('completes the checkout happy flow', async ({
     await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
     await reportStep('Verify the product catalog is loaded', () =>
-      expect(productSelectPage.productsHeading).toBeVisible());
+      productSelectPage.waitForLoaded());
 
     const catalogNames = await productSelectPage.getProductNames();
     const catalogPrices = await productSelectPage.getProductPrices();
@@ -47,23 +58,42 @@ test('completes the checkout happy flow', async ({
       priceCents: Math.round(catalogPrices[firstProductIndex] * 100),
     };
 
-    await reportStep(`Add ${firstProduct.name} from the catalog`, () =>
-      productSelectPage.addProductToCartFromInventory(firstProduct.name));
+    const firstProductAdded = await reportStep(`Attempt to add ${firstProduct.name} from the catalog`, () =>
+      productSelectPage.addProductToCartFromInventory(
+        firstProduct.name,
+        knownUserActionTimeout(username),
+      ));
+    requireProductAdded(username, firstProduct.name, 'catalog', firstProductAdded);
     await reportStep('Verify the cart badge shows one item', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 1 items'));
 
-    const secondProductName = await reportStep('Choose a different random product', () =>
+    const selectedSecondProductName = await reportStep('Choose a different random product', () =>
       productSelectPage.getRandomProductName([firstProduct.name]));
+    await reportStep(`Open the PDP for ${selectedSecondProductName}`, () =>
+      productSelectPage.openProductDetails(selectedSecondProductName));
+    const secondProductName = await reportStep('Verify the selected product details are displayed', () =>
+      resolveDisplayedPdpProduct(
+        username,
+        selectedSecondProductName,
+        catalogNames,
+        productSelectPage,
+      ));
+    requireDisplayedPdpProduct(username, selectedSecondProductName, secondProductName);
+    requireDistinctPdpProduct(
+      username,
+      selectedSecondProductName,
+      secondProductName,
+      [firstProduct.name],
+    );
     const secondProductIndex = catalogNames.indexOf(secondProductName);
     const secondProduct: OrderProduct = {
       name: secondProductName,
       priceCents: Math.round(catalogPrices[secondProductIndex] * 100),
     };
 
-    await reportStep(`Open the PDP for ${secondProduct.name}`, () =>
-      productSelectPage.openProductDetails(secondProduct.name));
-    await reportStep(`Add ${secondProduct.name} from its PDP`, () =>
-      productSelectPage.addProductToCartFromDetails());
+    const secondProductAdded = await reportStep(`Attempt to add ${secondProduct.name} from its PDP`, () =>
+      productSelectPage.addProductToCartFromDetails(knownUserActionTimeout(username)));
+    requireProductAdded(username, secondProduct.name, 'PDP', secondProductAdded);
     await reportStep('Verify the cart badge shows two items', () =>
       expect(productSelectPage.cartButton).toHaveAccessibleName('Cart, 2 items'));
 
@@ -82,6 +112,19 @@ test('completes the checkout happy flow', async ({
         await checkoutPage.continueToOverview();
         const message = await checkoutPage.validationMessage.innerText();
         console.info(`[CHECKOUT VALIDATION] ${message}`);
+        if (
+          username === 'error_user' &&
+          expectedMessage === 'Error: Last Name is required' &&
+          message === 'Error: Postal Code is required'
+        ) {
+          reportKnownUserIssue(
+            username,
+            'checkout validation',
+            'Continuing with only a first name reported the postal-code error instead of the missing last-name error.',
+          );
+          return message;
+        }
+
         expect(message).toBe(expectedMessage);
         return message;
       });
@@ -92,18 +135,36 @@ test('completes the checkout happy flow', async ({
     );
     await reportStep('Enter the selected first name', () =>
       checkoutPage.firstNameInput.fill(personalInfo.FirstName));
+    requireCheckoutFieldValue(
+      username,
+      'First Name',
+      personalInfo.FirstName,
+      await checkoutPage.firstNameInput.inputValue(),
+    );
     await continueAndCheckMessage(
       'Continue after entering only the first name',
       'Error: Last Name is required',
     );
     await reportStep('Enter the selected last name', () =>
       checkoutPage.lastNameInput.fill(personalInfo.LastName));
+    requireCheckoutFieldValue(
+      username,
+      'Last Name',
+      personalInfo.LastName,
+      await checkoutPage.lastNameInput.inputValue(),
+    );
     await continueAndCheckMessage(
       'Continue after entering both names',
       'Error: Postal Code is required',
     );
     await reportStep('Enter the selected ZIP code', () =>
       checkoutPage.postalCodeInput.fill(personalInfo.ZipCode));
+    requireCheckoutFieldValue(
+      username,
+      'Zip/Postal Code',
+      personalInfo.ZipCode,
+      await checkoutPage.postalCodeInput.inputValue(),
+    );
     await reportStep('Continue with complete personal information', async () => {
       await checkoutPage.continueToOverview();
       await expect(checkoutPage.itemSubtotalLabel).toBeVisible();
@@ -167,8 +228,10 @@ test('completes the checkout happy flow', async ({
 
     });
 
-    await reportStep('Finish the order', async () => {
-      await checkoutPage.finishOrder();
+    const completed = await reportStep('Attempt to finish the order', () =>
+      attemptOrderCompletion(username, checkoutPage));
+    requireOrderCompleted(username, completed);
+    await reportStep('Verify the order completion confirmation', async () => {
       await expect(checkoutPage.completeHeader).toBeVisible();
     });
   } finally {

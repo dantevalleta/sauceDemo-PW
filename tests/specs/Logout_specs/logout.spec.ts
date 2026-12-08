@@ -16,7 +16,7 @@ test('a randomly selected unlocked user logs out successfully', async ({
     await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
     await reportStep('Verify the inventory page is open', () =>
-      expect(loginPage.page).toHaveURL(/inventory\.html/));
+      loginPage.page.waitForURL(/inventory\.html/, { timeout: 15000 }));
 
     await reportStep('Open the menu and select Logout', () => logOutPage.logout());
     await reportStep('Verify logout returns to the login page', async () => {

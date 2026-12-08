@@ -19,6 +19,10 @@ Automated UI testing for SauceDemo using Playwright and the Page Object Model.
 - Use PageObjects for page actions and reusable locators; keep assertions in specs.
 - Catalog, checkout, and logout specs randomly select from the shared user list,
   excluding `locked_out_user`.
+- Set `SAUCEDEMO_TEST_USER` to an unlocked username to reproduce a random-user spec
+  with a specific account; invalid or locked usernames are rejected.
+- Known `error_user` and `problem_user` UI/cart behaviors are logged and annotated
+  only when their expected unchanged or mismatched UI state is observed.
 - Prefer semantic locators such as `getByRole`, `getByLabel`, and `getByText`.
 - Use `reportStep` around meaningful actions and assertions for named, logged steps.
 - Keep comments for non-obvious behavior; `reportStep` labels describe routine actions.
@@ -74,6 +78,11 @@ npx.cmd playwright test
 
 # Run a specific scenario by its test title.
 npx.cmd playwright test --grep "validates the generated order PDF after checkout"
+
+# Repeat random-user specs with one account.
+$env:SAUCEDEMO_TEST_USER = 'problem_user'
+npx.cmd playwright test tests/specs/Catalog_specs --repeat-each=10
+Remove-Item Env:\SAUCEDEMO_TEST_USER
 
 # Open the most recent HTML report.
 npx.cmd playwright show-report

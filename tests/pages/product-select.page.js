@@ -6,6 +6,7 @@ class ProductSelectPage {
     this.productsHeading = page.getByText('Products', { exact: true });
     this.productDetailsButtons = page.getByRole('button', { name: /^View details for / });
     this.productDetailsTitle = page.locator('.inventory_details_name');
+    this.productDetailsImage = page.locator('.inventory_details_img');
     this.sorter = page.getByRole('combobox', { name: 'Sort products' });
     this.cartButton = page.getByRole('button', { name: /^Cart,/i });
     this.cartBadge = page.getByText(/^\d+$/);
@@ -14,6 +15,12 @@ class ProductSelectPage {
   // Applies the catalog sort option by its accessible label.
   async sortBy(label) {
     await this.sorter.selectOption({ label });
+  }
+
+  async waitForLoaded(timeout = 15000) {
+    await this.page.waitForURL(/inventory\.html/, { timeout });
+    await this.productsHeading.waitFor({ state: 'visible', timeout });
+    await this.productDetailsButtons.first().waitFor({ state: 'visible', timeout });
   }
 
   // Returns catalog names in their displayed DOM order.
@@ -57,14 +64,42 @@ class ProductSelectPage {
     await this.productDetailsTitle.waitFor({ state: 'visible' });
   }
 
+  async getProductDetailsImageName() {
+    await this.productDetailsImage.waitFor({ state: 'visible' });
+    const imageName = await this.productDetailsImage.getAttribute('alt');
+    if (!imageName) {
+      throw new Error('The PDP product image is missing its accessible name.');
+    }
+
+    return imageName.trim();
+  }
+
   // Adds the currently displayed PDP product to the cart.
-  async addProductToCartFromDetails() {
-    await this.page.getByRole('button', { name: 'Add to cart' }).click();
-    await this.page.getByRole('button', { name: 'Remove' }).waitFor({ state: 'visible' });
+  async addProductToCartFromDetails(timeout = 30000) {
+    const addButton = this.page.getByRole('button', { name: 'Add to cart', exact: true });
+    if (!(await addButton.isVisible())) {
+      throw new Error('The PDP does not expose an Add to cart button.');
+    }
+
+    await addButton.click();
+
+    try {
+      await this.page.getByRole('button', { name: 'Remove', exact: true }).waitFor({
+        state: 'visible',
+        timeout,
+      });
+      return true;
+    } catch (error) {
+      if (await addButton.isVisible()) {
+        return false;
+      }
+
+      throw error;
+    }
   }
 
   // Adds the requested inventory product directly without opening its PDP.
-  async addProductToCartFromInventory(productName) {
+  async addProductToCartFromInventory(productName, timeout = 5000) {
     const productNames = await this.getProductNames();
     const productIndex = productNames.indexOf(productName);
 
@@ -81,7 +116,17 @@ class ProductSelectPage {
     }
 
     await actionButton.click();
-    await expect(actionButton).toHaveText('Remove');
+
+    try {
+      await expect(actionButton).toHaveText('Remove', { timeout });
+      return true;
+    } catch (error) {
+      if ((await actionButton.innerText()).trim() === 'Add to cart') {
+        return false;
+      }
+
+      throw error;
+    }
   }
 
   // Returns to the inventory after interacting with a product.
@@ -93,7 +138,10 @@ class ProductSelectPage {
 
   async selectProduct(productName) {
     await this.openProductDetails(productName);
-    await this.addProductToCartFromDetails();
+    const added = await this.addProductToCartFromDetails();
+    if (!added) {
+      throw new Error(`Product "${productName}" remained unavailable after the add-to-cart action.`);
+    }
     await this.returnToProducts();
   }
 

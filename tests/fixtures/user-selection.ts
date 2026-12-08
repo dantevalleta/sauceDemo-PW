@@ -5,7 +5,15 @@ export function selectRandomUnlockedUser(usernames: readonly string[]): string {
     throw new Error('No unlocked users are available in the test data.');
   }
 
-  const username = unlockedUsers[Math.floor(Math.random() * unlockedUsers.length)];
+  const requestedUser = process.env.SAUCEDEMO_TEST_USER;
+  if (requestedUser && !unlockedUsers.includes(requestedUser)) {
+    throw new Error(
+      `SAUCEDEMO_TEST_USER "${requestedUser}" is not an available unlocked test user.`,
+    );
+  }
+
+  const username =
+    requestedUser ?? unlockedUsers[Math.floor(Math.random() * unlockedUsers.length)];
   if (!username) {
     throw new Error('Failed to select an unlocked user from the test data.');
   }

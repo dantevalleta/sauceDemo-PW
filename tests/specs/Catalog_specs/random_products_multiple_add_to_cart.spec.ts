@@ -1,5 +1,9 @@
 import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
+import {
+  knownUserActionTimeout,
+  reportKnownUserIssue,
+} from '../../fixtures/known-user-behavior';
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
@@ -18,7 +22,7 @@ test('adds every visible product to the cart', async ({
     await reportStep(`Log in as ${username}`, () =>
       loginPage.login(username, userData.passwords.valid));
     await reportStep('Verify the product catalog is loaded', () =>
-      expect(productSelectPage.productsHeading).toBeVisible());
+      productSelectPage.waitForLoaded());
 
     const availableProducts = await productSelectPage.getProductNames();
     const totalProducts = availableProducts.length;
@@ -27,27 +31,45 @@ test('adds every visible product to the cart', async ({
     }
 
     const selectedProducts: string[] = [];
+    const attemptedProducts: string[] = [];
 
-    for (let index = 0; index < totalProducts; index += 1) {
-      const productName = await productSelectPage.getRandomProductName(selectedProducts);
+    while (attemptedProducts.length < totalProducts) {
+      const productName = await productSelectPage.getRandomProductName(attemptedProducts);
+      attemptedProducts.push(productName);
 
       try {
-        await reportStep(
-          `Add random product ${index + 1} of ${totalProducts}: ${productName}`,
-          () => productSelectPage.addProductToCartFromInventory(productName),
+        const added = await reportStep(
+          `Attempt to add product ${attemptedProducts.length} of ${totalProducts}: ${productName}`,
+          () => productSelectPage.addProductToCartFromInventory(
+            productName,
+            knownUserActionTimeout(username),
+          ),
         );
+        if (!added) {
+          if (username !== 'error_user' && username !== 'problem_user') {
+            throw new Error(`Product "${productName}" remained unchanged after the add-to-cart action.`);
+          }
+
+          reportKnownUserIssue(
+            username,
+            'cart interaction',
+            `Add to cart from the catalog left "${productName}" unchanged.`,
+          );
+          continue;
+        }
+
         selectedProducts.push(productName);
-        console.info(`[CART] Added ${productName} (${index + 1}/${totalProducts}).`);
+        console.info(`[CART] Added ${productName} (${attemptedProducts.length}/${totalProducts}).`);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         console.error(
-          `[CART ADD ERROR] Attempt ${index + 1}/${totalProducts} failed for "${productName}": ${detail}`,
+          `[CART ADD ERROR] Attempt ${attemptedProducts.length}/${totalProducts} failed for "${productName}": ${detail}`,
         );
         throw error;
       }
 
-      await reportStep(`Verify the cart badge count is ${index + 1}`, () =>
-        expect(productSelectPage.cartButton).toHaveAccessibleName(`Cart, ${index + 1} items`));
+      await reportStep(`Verify the cart badge count is ${selectedProducts.length}`, () =>
+        expect(productSelectPage.cartButton).toHaveAccessibleName(`Cart, ${selectedProducts.length} items`));
     }
 
     await reportStep('Open the cart', () => productSelectPage.openCart());
