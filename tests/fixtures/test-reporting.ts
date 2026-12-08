@@ -20,7 +20,7 @@ export async function reportStep<T>(
   });
 }
 
-// Captures backend-facing response statuses during the login interaction.
+// Captures backend-facing response statuses and returns a cleanup action that logs and annotates them.
 export function watchBackendStatuses(page: Page): () => void {
   const statuses: string[] = [];
   const onResponse = (response: Response) => {

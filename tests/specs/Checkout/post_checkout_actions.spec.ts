@@ -16,14 +16,19 @@ import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import checkoutUsers from '../../Data/checkout-users.json';
 import userData from '../../Data/users.json';
 
+// Keeps each expected order item paired with its catalog price.
 type OrderProduct = {
   name: string;
   priceCents: number;
 };
 
+// Formats integer cents as the currency text included in the PDF.
 const formatCurrency = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+// Escapes product names and labels before using them to build regular expressions.
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Reads a labeled dollar amount from the receipt text and returns it in cents.
 function readPdfAmountCents(text: string, label: string): number {
   const amount = text.match(
     new RegExp(`${escapeRegExp(label)}\\s+\\$([\\d,]+\\.\\d{2})`),
@@ -36,6 +41,7 @@ function readPdfAmountCents(text: string, label: string): number {
   return Math.round(Number(amount[1].replace(/,/g, '')) * 100);
 }
 
+// Checks checkout completion and validates the generated receipt's order data.
 test('validates the generated order PDF after checkout', async ({
   loginPage,
   productSelectPage,

@@ -7,6 +7,7 @@ import {
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
+// Attempts every catalog product, verifies successful additions, then empties the cart.
 test('adds every visible product to the cart', async ({
   loginPage,
   productSelectPage,

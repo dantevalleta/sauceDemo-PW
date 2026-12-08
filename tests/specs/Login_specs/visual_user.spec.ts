@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Verifies the visual account can authenticate and reach the inventory.
 test('visual_user logs in successfully', async ({ loginPage }) => {
   const username = 'visual_user';
 

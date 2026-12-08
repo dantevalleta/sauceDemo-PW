@@ -1,17 +1,21 @@
 import { test } from './instantiator';
 
+// Accounts for which specific, observed UI and interaction issues are handled explicitly.
 const usersWithKnownIssues = new Set(['error_user', 'problem_user']);
 
+/** Returns the extended action timeout for affected users, or undefined for the default timeout. */
 export function knownUserActionTimeout(username: string): number | undefined {
   return usersWithKnownIssues.has(username) ? 2000 : undefined;
 }
 
+/** Logs a known account issue and attaches it to the current Playwright test. */
 export function reportKnownUserIssue(username: string, scenario: string, details: string): void {
   const message = `${username} ${scenario}: ${details}`;
   console.error(`[KNOWN USER ERROR] ${message}`);
   test.info().annotations.push({ type: 'known-user-error', description: message });
 }
 
+/** Requires the cart action to change state; skips only documented no-op behavior for affected users. */
 export function requireProductAdded(
   username: string,
   productName: string,
@@ -31,6 +35,7 @@ export function requireProductAdded(
   throw new Error(details);
 }
 
+/** Completes checkout and waits for confirmation; returns false only for a known unchanged overview. */
 export async function attemptOrderCompletion(
   username: string,
   checkoutPage: {
@@ -56,6 +61,7 @@ export async function attemptOrderCompletion(
   }
 }
 
+/** Requires order confirmation, recording and skipping a known unchanged checkout for affected users. */
 export function requireOrderCompleted(username: string, completed: boolean): void {
   if (completed) {
     return;
@@ -70,6 +76,7 @@ export function requireOrderCompleted(username: string, completed: boolean): voi
   throw new Error(details);
 }
 
+/** Verifies a checkout field retained its expected value, skipping only the known affected-user case. */
 export function requireCheckoutFieldValue(
   username: string,
   fieldName: string,
@@ -90,6 +97,7 @@ export function requireCheckoutFieldValue(
   throw new Error(details);
 }
 
+/** Requires a valid product-details page; skips the known problem_user "ITEM NOT FOUND" state. */
 export function requireDisplayedPdpProduct(
   username: string,
   selectedProduct: string,
@@ -108,6 +116,7 @@ export function requireDisplayedPdpProduct(
   throw new Error(details);
 }
 
+/** Ensures the PDP product is not already in the cart, skipping the known problem_user mismatch. */
 export function requireDistinctPdpProduct(
   username: string,
   selectedProduct: string,
@@ -128,6 +137,11 @@ export function requireDistinctPdpProduct(
   throw new Error(details);
 }
 
+/**
+ * Resolves the product shown on the PDP after checking its title and image agree.
+ * Returns null for problem_user's "ITEM NOT FOUND" page; records and returns a different valid
+ * catalog product for that user, while unexpected mismatches throw.
+ */
 export async function resolveDisplayedPdpProduct(
   username: string,
   selectedProduct: string,

@@ -1,3 +1,4 @@
+/** Selects and logs an unlocked account, honoring SAUCEDEMO_TEST_USER when it is configured. */
 export function selectRandomUnlockedUser(usernames: readonly string[]): string {
   const unlockedUsers = usernames.filter((username) => username !== 'locked_out_user');
 

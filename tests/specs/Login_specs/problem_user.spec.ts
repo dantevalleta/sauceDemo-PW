@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Verifies the problem account can authenticate and reach the inventory.
 test('problem_user logs in successfully', async ({ loginPage }) => {
   const username = 'problem_user';
 

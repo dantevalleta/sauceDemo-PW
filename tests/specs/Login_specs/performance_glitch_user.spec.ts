@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Verifies the performance account login and records its elapsed duration.
 test('performance_glitch_user logs in and reports duration', async ({ loginPage }) => {
   const username = 'performance_glitch_user';
 

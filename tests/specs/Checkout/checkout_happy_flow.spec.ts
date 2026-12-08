@@ -15,13 +15,16 @@ import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import checkoutUsers from '../../Data/checkout-users.json';
 import userData from '../../Data/users.json';
 
+// Keeps the product name paired with its catalog price for checkout total checks.
 type OrderProduct = {
   name: string;
   priceCents: number;
 };
 
+// Formats integer cents as the currency text shown in the order summary.
 const formatCurrency = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
+// Exercises product selection, checkout validation, totals, and order confirmation.
 test('completes the checkout happy flow', async ({
   loginPage,
   productSelectPage,
@@ -107,6 +110,7 @@ test('completes the checkout happy flow', async ({
     });
     await reportStep('Start checkout', () => checkoutPage.startCheckout());
 
+    // Submits the form and checks the validation message, recording the known error_user variant.
     const continueAndCheckMessage = (step: string, expectedMessage: string) =>
       reportStep(step, async () => {
         await checkoutPage.continueToOverview();

@@ -3,6 +3,7 @@ import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting'
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
+// Logs in with an unlocked user, logs out through the menu, and verifies the login page returns.
 test('a randomly selected unlocked user logs out successfully', async ({
   loginPage,
   logOutPage,

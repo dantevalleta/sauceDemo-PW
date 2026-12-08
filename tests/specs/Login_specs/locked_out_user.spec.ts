@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Confirms the locked account remains on the login page and receives a lockout error.
 test('locked_out_user is denied authentication', async ({ loginPage }) => {
   const username = 'locked_out_user';
 

@@ -9,6 +9,7 @@ import {
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
+// Adds a random catalog product and verifies it remains visible in the cart.
 test('adds a random product to the cart after login', async ({ loginPage, productSelectPage }) => {
   const username = selectRandomUnlockedUser(userData.usernames);
 

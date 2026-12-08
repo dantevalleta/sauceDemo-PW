@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Confirms the performance account is denied when given an invalid password.
 test('performance_glitch_user is denied with an invalid password', async ({ loginPage }) => {
   const username = 'performance_glitch_user';
 

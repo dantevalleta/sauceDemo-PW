@@ -9,6 +9,7 @@ import {
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
+// Adds a random product from its details page and verifies the cart contents.
 test('adds a random PDP product and verifies it in the cart', async ({
   loginPage,
   productSelectPage,

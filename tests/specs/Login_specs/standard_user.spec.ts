@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/instantiator';
 import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting';
 import userData from '../../Data/users.json';
 
+// Verifies valid standard-user credentials open the product inventory.
 test('standard_user logs in successfully', async ({ loginPage }) => {
   const username = 'standard_user';
 

@@ -3,11 +3,13 @@ import { reportStep, watchBackendStatuses } from '../../fixtures/test-reporting'
 import { selectRandomUnlockedUser } from '../../fixtures/user-selection';
 import userData from '../../Data/users.json';
 
+// Compares two arrays by value and position.
 function sameOrder<T>(actual: T[], expected: T[]): boolean {
   return actual.length === expected.length &&
     actual.every((value, index) => value === expected[index]);
 }
 
+// Checks a sorted result, allowing only known affected users to retain the original order.
 async function verifySortOrder<T>(
   username: string,
   label: string,
@@ -37,6 +39,7 @@ async function verifySortOrder<T>(
   }
 }
 
+// Verifies all four catalog sort modes against locally sorted names and prices.
 test('sorts catalog products by name and price', async ({ loginPage, productSelectPage }) => {
   test.setTimeout(120_000);
 

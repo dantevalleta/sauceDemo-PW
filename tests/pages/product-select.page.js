@@ -1,6 +1,8 @@
 const { expect } = require('@playwright/test');
 
+// Provides semantic catalog, product-details, and cart interactions for a page.
 class ProductSelectPage {
+  // Binds catalog, PDP, and cart locators to the supplied Playwright page.
   constructor(page) {
     this.page = page;
     this.productsHeading = page.getByText('Products', { exact: true });
@@ -17,6 +19,7 @@ class ProductSelectPage {
     await this.sorter.selectOption({ label });
   }
 
+  // Waits for the inventory URL, catalog heading, and first product control.
   async waitForLoaded(timeout = 15000) {
     await this.page.waitForURL(/inventory\.html/, { timeout });
     await this.productsHeading.waitFor({ state: 'visible', timeout });
@@ -64,6 +67,7 @@ class ProductSelectPage {
     await this.productDetailsTitle.waitFor({ state: 'visible' });
   }
 
+  // Reads the product image's accessible name and fails if it is missing.
   async getProductDetailsImageName() {
     await this.productDetailsImage.waitFor({ state: 'visible' });
     const imageName = await this.productDetailsImage.getAttribute('alt');
@@ -136,6 +140,7 @@ class ProductSelectPage {
     await this.productsHeading.waitFor({ state: 'visible' });
   }
 
+  // Opens the product, adds it from the PDP, then returns to the catalog.
   async selectProduct(productName) {
     await this.openProductDetails(productName);
     const added = await this.addProductToCartFromDetails();
@@ -157,6 +162,7 @@ class ProductSelectPage {
     return this.page.getByText(productName, { exact: true });
   }
 
+  // Opens the shopping cart.
   async openCart() {
     await this.cartButton.click();
   }
